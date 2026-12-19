@@ -1,0 +1,20 @@
+---
+# TODO: Implement post-install OpenMediaVault configuration for nas01.
+# Prerequisites before enabling this play in site.yml:
+#   - Complete the manual OMV ISO installation in the Proxmox console.
+#   - Confirm the HBA is passed through (see the hostpci block in vms.tf) and
+#     both 6 TB HDDs are visible inside the VM.
+#   - Authorize an SSH key for the account listed in inventory/hosts.yml.
+#
+# Planned scope:
+#   - Install/update OMV plugins via omv-apt and configure OMV with omv-rpc.
+#   - Create the data filesystem/RAID layout on the two 6 TB HDDs (destructive:
+#     gate this carefully or keep initial storage setup manual).
+#   - Configure users, shared folders, SMB/NFS exports, SMART monitoring, and
+#     email notifications.
+- name: Report that the OpenMediaVault post-install role is not implemented yet
+  ansible.builtin.debug:
+    msg: >-
+      nas role is a scaffold. Install OpenMediaVault manually from the ISO,
+      verify the HBA passthrough and both 6 TB disks, then implement post-install
+      configuration here.

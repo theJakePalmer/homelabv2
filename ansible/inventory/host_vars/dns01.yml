@@ -1,0 +1,5 @@
+---
+# dns01 is the primary Technitium node. The current technitium role installs
+# and updates the software; automated primary/secondary zone or clustering
+# setup using this value is still TODO.
+technitium_node_role: primary

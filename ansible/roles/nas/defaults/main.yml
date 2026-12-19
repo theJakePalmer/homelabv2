@@ -1,0 +1,7 @@
+---
+# OpenMediaVault NAS on nas01. OMV is installed manually from the ISO attached
+# by OpenTofu; this role is for post-install configuration once that is done.
+nas_admin_user: admin
+nas_hba_mapping_name: nas01-hba
+# TODO: define data pool/RAID layout for the two 6 TB HDDs passed through the
+# HBA, shares, users/groups, SMB/NFS settings, SMART checks, and snapshots.

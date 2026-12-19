@@ -1,0 +1,31 @@
+---
+# Installs and starts Prometheus node_exporter on managed guests.
+- name: Install node_exporter on Debian/Ubuntu
+  ansible.builtin.apt:
+    name: "{{ monitoring_agent_debian_package }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when:
+    - monitoring_agent_enabled | bool
+    - ansible_facts['os_family'] == 'Debian'
+  notify: Restart prometheus-node-exporter
+
+- name: Install node_exporter on Fedora/RHEL
+  ansible.builtin.dnf:
+    name: "{{ monitoring_agent_redhat_package }}"
+    state: present
+  when:
+    - monitoring_agent_enabled | bool
+    - ansible_facts['os_family'] == 'RedHat'
+  notify: Restart prometheus-node-exporter
+
+- name: Ensure node_exporter is enabled and running
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter.service
+    state: started
+    enabled: true
+  when: monitoring_agent_enabled | bool
+
+# TODO: configure firewall access to {{ monitoring_agent_node_exporter_port }}
+# from monitor01 only, and add Prometheus scrape targets for these hosts.

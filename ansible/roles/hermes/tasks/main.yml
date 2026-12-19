@@ -1,0 +1,14 @@
+---
+# TODO: Implement the Hermes AI agent on Fedora (hermes01).
+# Planned scope:
+#   - Create the dedicated service user "{{ hermes_service_user }}" and install
+#     Hermes under {{ hermes_install_dir }} (container or native service).
+#   - Configure read-only MCP server connections and credentials via Vault.
+#   - Add a hardened systemd unit, logging, and health checks.
+#   - Restrict outbound/inbound network access and verify that every MCP token
+#     and infrastructure credential is read-only before enabling the service.
+- name: Report that the Hermes role is not implemented yet
+  ansible.builtin.debug:
+    msg: >-
+      hermes role is a scaffold. Install and configure the Hermes agent for
+      user {{ hermes_service_user }}, with read-only MCP access only.

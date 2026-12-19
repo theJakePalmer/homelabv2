@@ -1,63 +1,16 @@
 ---
-# Updates Technitium DNS Server on hosts in the "technitium" inventory group.
-# Run from the ansible/ folder:
-#   ansible-playbook -i inventory.ini update-technitium.yml
+# Updates Technitium DNS Server on dns01 and dns02.
+# Run from this ansible/ directory:
+#   ansible-playbook update-technitium.yml
 #
-# The official installer is also the updater: re-running it downloads the latest
-# .NET runtime and Technitium build, keeps the existing /etc/dns configuration,
-# and restarts dns.service. Unlike playbook.yml, this playbook runs the
-# installer every time.
+# This play sets technitium_force_update=true, which makes the technitium role
+# re-run the vendor's official installer every time. The installer updates the
+# .NET runtime and Technitium while preserving /etc/dns configuration, then
+# restarts dns.service.
 - name: Update Technitium DNS Server
   hosts: technitium
   become: true
-  gather_facts: true
-
-  tasks:
-    - name: Install prerequisites on Debian/Ubuntu
-      ansible.builtin.apt:
-        name:
-          - ca-certificates
-          - curl
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
-      when: ansible_facts['os_family'] == 'Debian'
-
-    - name: Install prerequisites on Fedora/RHEL
-      ansible.builtin.dnf:
-        name:
-          - ca-certificates
-          - curl
-        state: present
-      when: ansible_facts['os_family'] == 'RedHat'
-
-    - name: Download and run the Technitium installer
-      block:
-        - name: Download the latest Technitium Linux installer
-          ansible.builtin.get_url:
-            url: https://download.technitium.com/dns/install.sh
-            dest: /tmp/technitium-install.sh
-            mode: "0700"
-
-        - name: Run the installer to update to the latest release
-          ansible.builtin.command:
-            cmd: sh /tmp/technitium-install.sh
-          register: technitium_update
-          changed_when: technitium_update.rc == 0
-
-      always:
-        - name: Remove the installer script
-          ansible.builtin.file:
-            path: /tmp/technitium-install.sh
-            state: absent
-
-    - name: Ensure dns.service is enabled and running
-      ansible.builtin.systemd_service:
-        name: dns.service
-        enabled: true
-        state: started
-
-    - name: Verify DNS (53) and web console (5380) ports are listening
-      ansible.builtin.shell:
-        cmd: ss -lntu | grep -q ':53 ' && ss -lntu | grep -q ':5380 '
-      changed_when: false
+  roles:
+    - role: technitium
+      vars:
+        technitium_force_update: true

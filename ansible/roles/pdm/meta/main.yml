@@ -1,0 +1,8 @@
+---
+galaxy_info:
+  role_name: pdm
+  author: homelab
+  description: Installs Proxmox Datacenter Manager on Debian 13 from Proxmox's package repository.
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

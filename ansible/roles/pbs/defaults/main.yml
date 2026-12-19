@@ -1,0 +1,8 @@
+---
+# Proxmox Backup Server on pbs01. PBS is installed manually from the ISO
+# attached by OpenTofu; this role is for post-install configuration once done.
+pbs_datastore_name: homelab-backups
+pbs_web_port: 8007
+pbs_datastore_disk: /dev/disk/by-id/CHANGE-ME # CHANGE ME: by-id path for scsi1
+# TODO: define retention/prune policies, sync/verify jobs, and PVE storage
+# integration. Never expose the PBS web/API port to untrusted networks.

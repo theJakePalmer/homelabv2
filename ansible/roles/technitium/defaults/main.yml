@@ -1,0 +1,17 @@
+---
+# Technitium DNS Server role defaults.
+technitium_installer_url: https://download.technitium.com/dns/install.sh
+technitium_installer_path: /tmp/technitium-install.sh
+technitium_service_name: dns.service
+technitium_service_marker: /etc/systemd/system/dns.service
+technitium_dns_port: 53
+technitium_web_port: 5380
+
+# false = normal install play (skip after first install)
+# true  = update play; re-run the official installer every time
+technitium_force_update: false
+
+# Metadata from inventory/host_vars/dns01.yml and dns02.yml. The role currently
+# installs and updates the software; configuring primary/secondary zones or
+# Technitium clustering through its API is a follow-up task.
+technitium_node_role: primary

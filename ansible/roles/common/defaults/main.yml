@@ -1,0 +1,15 @@
+---
+# Baseline settings for all managed Linux guests.
+common_upgrade_packages: false
+common_debian_packages:
+  - ca-certificates
+  - curl
+  - htop
+  - jq
+  - vim
+common_redhat_packages:
+  - ca-certificates
+  - curl
+  - htop
+  - jq
+  - vim-enhanced

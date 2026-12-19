@@ -1,0 +1,20 @@
+---
+# TODO: Implement post-install Proxmox Backup Server configuration for pbs01.
+# Prerequisites before enabling this play in site.yml:
+#   - Complete the manual PBS ISO installation in the Proxmox console.
+#   - Attach/prepare the dedicated backup datastore disk (scsi1 placeholder in
+#     vms.tf) and authorize an SSH key for root.
+#
+# Planned scope:
+#   - Format/mount the backup disk at /mnt/datastore/{{ pbs_datastore_name }}
+#     (destructive; verify the by-id path before running).
+#   - Add the PBS datastore "{{ pbs_datastore_name }}" and configure retention,
+#     verify, prune, and garbage collection jobs.
+#   - Create an API token with least privilege for PVE storage integration.
+#   - Register pbs01 in PDM.
+- name: Report that the Proxmox Backup Server post-install role is not implemented yet
+  ansible.builtin.debug:
+    msg: >-
+      pbs role is a scaffold. Install Proxmox Backup Server manually from the
+      ISO, prepare the backup disk, then implement datastore and job
+      configuration here.

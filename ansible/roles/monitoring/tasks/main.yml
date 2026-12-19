@@ -1,0 +1,18 @@
+---
+# TODO: Implement the monitoring stack on monitor01.
+# Planned scope:
+#   - Create {{ monitoring_stack_dir }} and a Docker Compose project.
+#   - Grafana (port {{ monitoring_grafana_port }}) with persistent data volume.
+#   - Prometheus (port {{ monitoring_prometheus_port }}) scraping node_exporter
+#     on all managed guests and itself.
+#   - Alertmanager (port {{ monitoring_alertmanager_port }}) with receivers
+#     for alerting (email, ntfy, Gotify, etc.).
+#   - Loki (port {{ monitoring_loki_port }}) for logs; wire log shipping in the
+#     monitoring-agent role.
+#   - Firewall rules allowing only the LAN/admin network to reach the UIs.
+- name: Report that the monitoring stack is not implemented yet
+  ansible.builtin.debug:
+    msg: >-
+      monitoring role is a scaffold. Docker is installed via the role
+      dependency, but Grafana, Prometheus, Loki, and Alertmanager still need
+      to be added under {{ monitoring_stack_dir }}.

@@ -1,0 +1,13 @@
+---
+# Proxmox Datacenter Manager installed from Proxmox's no-subscription repo on
+# Debian 13 (Trixie). Uses the container meta package so no Proxmox kernel or
+# bootloader is pulled into the LXC.
+pdm_package: proxmox-datacenter-manager-container-meta
+pdm_web_port: 8443
+pdm_apt_key_url: https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+pdm_apt_key_path: /usr/share/keyrings/proxmox-archive-keyring.gpg
+pdm_apt_key_checksum: sha256:136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
+pdm_apt_repo_path: /etc/apt/sources.list.d/proxmox.sources
+pdm_services:
+  - proxmox-datacenter-privileged-api.service
+  - proxmox-datacenter-api.service

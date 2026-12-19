@@ -1,0 +1,14 @@
+---
+# Docker Engine and Compose plugin from Docker's official Debian apt repository.
+docker_apt_key_url: https://download.docker.com/linux/debian/gpg
+docker_apt_key_path: /etc/apt/keyrings/docker.asc
+docker_repo_uri: https://download.docker.com/linux/debian
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+# Users added to the docker group (so they can run docker without sudo).
+docker_users:
+  - debian

@@ -1,0 +1,72 @@
+---
+# Applies the homelab configuration to every reachable guest.
+# Run from this ansible/ directory:
+#   ansible-playbook site.yml
+#
+# nas01 and pbs01 are blank VMs installed manually from ISO; their plays are at
+# the bottom and stay commented out until those appliances are installed and
+# have an SSH key authorized for Ansible.
+
+- name: Baseline packages and monitoring agent
+  hosts: "all:!appliances"
+  become: true
+  roles:
+    - common
+    - monitoring-agent
+
+- name: Technitium DNS servers (dns01, dns02)
+  hosts: technitium
+  become: true
+  roles:
+    - technitium
+
+- name: Proxmox Datacenter Manager (pdm01)
+  hosts: pdm
+  become: true
+  roles:
+    - pdm
+
+- name: Docker host (docker01)
+  hosts: docker_hosts
+  become: true
+  roles:
+    - docker
+
+- name: Monitoring stack (monitor01)
+  hosts: monitoring_server
+  become: true
+  roles:
+    - monitoring
+
+- name: Frigate NVR (nvr01)
+  hosts: nvr
+  become: true
+  roles:
+    - frigate
+
+- name: Hermes AI agent (hermes01)
+  hosts: hermes
+  become: true
+  roles:
+    - hermes
+
+# -----------------------------------------------------------------------------
+# Appliance VMs - enable after completing their manual ISO installs
+# -----------------------------------------------------------------------------
+# After installing OpenMediaVault on nas01, authorize your SSH key for the
+# account in inventory/hosts.yml, then uncomment this play:
+#
+# - name: OpenMediaVault NAS (nas01)
+#   hosts: nas
+#   become: true
+#   roles:
+#     - nas
+
+# After installing Proxmox Backup Server on pbs01, authorize your SSH key for
+# root, then uncomment this play:
+#
+# - name: Proxmox Backup Server (pbs01)
+#   hosts: pbs
+#   become: true
+#   roles:
+#     - pbs

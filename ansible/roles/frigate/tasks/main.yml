@@ -1,0 +1,17 @@
+---
+# TODO: Implement Frigate on nvr01.
+# Planned scope:
+#   - Mount the dedicated recordings disk (scsi1 placeholder in OpenTofu) at
+#     {{ frigate_media_dir }} and create the config/media directories.
+#   - Deploy Frigate via Docker Compose under {{ frigate_stack_dir }} with
+#     config, media, and database volumes.
+#   - Add iGPU (/dev/dri) or USB Coral passthrough in Proxmox and map the
+#     device into the container for object detection.
+#   - Configure cameras, MQTT, detectors, recordings retention, and alerts.
+#   - Open only the required web/RTSP ports to trusted networks.
+- name: Report that the Frigate role is not implemented yet
+  ansible.builtin.debug:
+    msg: >-
+      frigate role is a scaffold. Docker is installed via the role dependency,
+      but Frigate deployment, recordings storage, cameras, and detector
+      passthrough still need to be implemented.

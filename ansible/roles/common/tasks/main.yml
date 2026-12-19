@@ -1,0 +1,36 @@
+---
+# Common baseline for Debian/Ubuntu and Fedora/RHEL guests.
+- name: Install baseline packages on Debian/Ubuntu
+  ansible.builtin.apt:
+    name: "{{ common_debian_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install baseline packages on Fedora/RHEL
+  ansible.builtin.dnf:
+    name: "{{ common_redhat_packages }}"
+    state: present
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Upgrade installed packages on Debian/Ubuntu
+  ansible.builtin.apt:
+    upgrade: safe
+    cache_valid_time: 3600
+  when:
+    - common_upgrade_packages | bool
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Upgrade installed packages on Fedora/RHEL # noqa: package-latest
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+  when:
+    - common_upgrade_packages | bool
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Warn about unsupported OS families
+  ansible.builtin.debug:
+    msg: "common role has no package tasks for os_family={{ ansible_facts['os_family'] }}"
+  when: ansible_facts['os_family'] not in ['Debian', 'RedHat']

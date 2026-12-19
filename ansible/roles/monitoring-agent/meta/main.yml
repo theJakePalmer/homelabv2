@@ -1,0 +1,8 @@
+---
+galaxy_info:
+  role_name: monitoring_agent
+  author: homelab
+  description: Installs Prometheus node_exporter on managed Linux guests.
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

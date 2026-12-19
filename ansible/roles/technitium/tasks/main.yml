@@ -1,0 +1,74 @@
+---
+# Installs or updates Technitium DNS Server using the vendor's official Linux
+# installer. Works on Debian/Ubuntu (apt) and Fedora/RHEL (dnf).
+- name: Install Technitium prerequisites on Debian/Ubuntu
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install Technitium prerequisites on Fedora/RHEL
+  ansible.builtin.dnf:
+    name:
+      - ca-certificates
+      - curl
+    state: present
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Download and run the Technitium installer
+  block:
+    - name: Download the official Technitium Linux installer
+      ansible.builtin.get_url:
+        url: "{{ technitium_installer_url }}"
+        dest: "{{ technitium_installer_path }}"
+        mode: "0700"
+
+    - name: Install Technitium (skip when already installed)
+      ansible.builtin.command:
+        cmd: "sh {{ technitium_installer_path }}"
+        # The unit file is created only after .NET, Technitium, and ICU are in
+        # place, so this marker makes the normal install play idempotent.
+        creates: "{{ technitium_service_marker }}"
+      when: not (technitium_force_update | bool)
+
+    - name: Update Technitium by re-running the official installer
+      ansible.builtin.command:
+        cmd: "sh {{ technitium_installer_path }}"
+      register: technitium_update_result
+      changed_when: technitium_update_result.rc == 0
+      when: technitium_force_update | bool
+
+  always:
+    - name: Remove the temporary Technitium installer
+      ansible.builtin.file:
+        path: "{{ technitium_installer_path }}"
+        state: absent
+
+- name: Ensure the Technitium dns.service is enabled and running
+  ansible.builtin.systemd_service:
+    name: "{{ technitium_service_name }}"
+    state: started
+    enabled: true
+
+- name: Read listening TCP and UDP sockets
+  ansible.builtin.command:
+    cmd: ss -lntu
+  register: technitium_listening_sockets
+  changed_when: false
+
+- name: Verify DNS and web console ports are listening
+  ansible.builtin.assert:
+    that:
+      - (':' ~ technitium_dns_port ~ ' ') in technitium_listening_sockets.stdout
+      - (':' ~ technitium_web_port ~ ' ') in technitium_listening_sockets.stdout
+    fail_msg: "Technitium is not listening on both ports {{ technitium_dns_port }} and {{ technitium_web_port }}."
+    quiet: true
+
+# TODO: automate Technitium's initial admin password change, forwarders/zone
+# configuration, and primary/secondary (or cluster) relationship using the
+# Technitium HTTP API. technitium_node_role is "primary" on dns01 and
+# "secondary" on dns02 for that future work.

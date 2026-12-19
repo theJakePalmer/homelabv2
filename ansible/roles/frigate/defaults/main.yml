@@ -1,0 +1,10 @@
+---
+# Frigate NVR on nvr01. Docker is installed by the role dependency; Frigate
+# itself and hardware passthrough configuration are TODO.
+frigate_stack_dir: /opt/frigate
+frigate_config_dir: /opt/frigate/config
+frigate_media_dir: /mnt/recordings
+frigate_web_port: 5000
+frigate_rtsp_port: 8971
+# TODO: define camera inputs, MQTT broker, detectors (CPU, OpenVINO/iGPU, Coral),
+# and restrict the UI/RTSP ports to trusted networks.
