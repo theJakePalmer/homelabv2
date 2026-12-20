@@ -68,29 +68,29 @@ resource "proxmox_virtual_environment_vm" "docker01" {
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME if your storage ID differs
+    datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     import_from  = proxmox_download_file.debian_13_cloud_main.id
     interface    = "scsi0"
     size         = 100 # GB; adjust for your containers/volumes
   }
 
   initialization {
-    datastore_id = "local-lvm"
+    datastore_id = "local-zfs"
 
     ip_config {
       ipv4 {
-        address = "192.168.1.60/24" # CHANGE ME: static IP + prefix
-        gateway = "192.168.1.1"     # CHANGE ME: your LAN gateway
+        address = local.guest_cidrs.docker01
+        gateway = local.gateway
       }
     }
 
     dns {
-      servers = ["1.1.1.1", "9.9.9.9"]
+      servers = [local.guest_ips.dns01, local.guest_ips.dns02, "9.9.9.9"]
     }
 
     user_account {
       username = "debian"
-      keys     = [local.ssh_public_key]
+      keys     = local.ssh_public_keys
     }
   }
 
@@ -141,29 +141,29 @@ resource "proxmox_virtual_environment_vm" "monitor01" {
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME if your storage ID differs
+    datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     import_from  = proxmox_download_file.debian_13_cloud_secondary.id
     interface    = "scsi0"
     size         = 100 # GB; Prometheus/Loki retention can grow into this
   }
 
   initialization {
-    datastore_id = "local-lvm"
+    datastore_id = "local-zfs"
 
     ip_config {
       ipv4 {
-        address = "192.168.1.61/24" # CHANGE ME: static IP + prefix
-        gateway = "192.168.1.1"     # CHANGE ME: your LAN gateway
+        address = local.guest_cidrs.monitor01
+        gateway = local.gateway
       }
     }
 
     dns {
-      servers = ["1.1.1.1", "9.9.9.9"]
+      servers = [local.guest_ips.dns01, local.guest_ips.dns02, "9.9.9.9"]
     }
 
     user_account {
       username = "debian"
-      keys     = [local.ssh_public_key]
+      keys     = local.ssh_public_keys
     }
   }
 
@@ -215,35 +215,35 @@ resource "proxmox_virtual_environment_vm" "nvr01" {
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME if your storage ID differs
+    datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     import_from  = proxmox_download_file.debian_13_cloud_main.id
     interface    = "scsi0"
     size         = 100 # GB OS and Frigate application data
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME: dedicated recordings storage
+    datastore_id = "local-zfs" # CHANGE ME: dedicated recordings storage
     interface    = "scsi1"
     size         = 500 # GB placeholder for camera recordings
   }
 
   initialization {
-    datastore_id = "local-lvm"
+    datastore_id = "local-zfs"
 
     ip_config {
       ipv4 {
-        address = "192.168.1.62/24" # CHANGE ME: static IP + prefix
-        gateway = "192.168.1.1"     # CHANGE ME: your LAN gateway
+        address = local.guest_cidrs.nvr01
+        gateway = local.gateway
       }
     }
 
     dns {
-      servers = ["1.1.1.1", "9.9.9.9"]
+      servers = [local.guest_ips.dns01, local.guest_ips.dns02, "9.9.9.9"]
     }
 
     user_account {
       username = "debian"
-      keys     = [local.ssh_public_key]
+      keys     = local.ssh_public_keys
     }
   }
 
@@ -296,7 +296,7 @@ resource "proxmox_virtual_environment_vm" "nas01" {
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME if your storage ID differs
+    datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     interface    = "scsi0"
     size         = 32 # GB OS disk; the 6 TB data disks come through the HBA
   }
@@ -367,29 +367,29 @@ resource "proxmox_virtual_environment_vm" "hermes01" {
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME if your storage ID differs
+    datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     import_from  = proxmox_download_file.fedora_44_cloud_main.id
     interface    = "scsi0"
     size         = 64 # GB
   }
 
   initialization {
-    datastore_id = "local-lvm"
+    datastore_id = "local-zfs"
 
     ip_config {
       ipv4 {
-        address = "192.168.1.64/24" # CHANGE ME: static IP + prefix
-        gateway = "192.168.1.1"     # CHANGE ME: your LAN gateway
+        address = local.guest_cidrs.hermes01
+        gateway = local.gateway
       }
     }
 
     dns {
-      servers = ["1.1.1.1", "9.9.9.9"]
+      servers = [local.guest_ips.dns01, local.guest_ips.dns02, "9.9.9.9"]
     }
 
     user_account {
       username = "fedora" # Fedora Cloud Base default user
-      keys     = [local.ssh_public_key]
+      keys     = local.ssh_public_keys
     }
   }
 
@@ -441,13 +441,13 @@ resource "proxmox_virtual_environment_vm" "pbs01" {
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME if your storage ID differs
+    datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     interface    = "scsi0"
     size         = 32 # GB operating system disk
   }
 
   disk {
-    datastore_id = "local-lvm" # CHANGE ME: dedicated backup datastore storage
+    datastore_id = "local-zfs" # CHANGE ME: dedicated backup datastore storage
     interface    = "scsi1"
     size         = 500 # GB placeholder for backups
   }
