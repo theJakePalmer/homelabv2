@@ -1,0 +1,21 @@
+---
+services:
+  frigate:
+    image: {{ frigate_image }}
+    container_name: frigate
+    restart: unless-stopped
+    shm_size: "{{ frigate_shm_size }}"
+    environment:
+      TZ: "{{ frigate_timezone }}"
+    ports:
+      - "{{ frigate_web_port }}:5000"
+      - "{{ frigate_rtsp_port }}:8554"
+      - "{{ frigate_auth_port }}:8971"
+{% if frigate_enable_igpu | bool %}
+    devices:
+      - /dev/dri:/dev/dri
+{% endif %}
+    volumes:
+      - {{ frigate_config_dir }}:/config
+      - {{ frigate_media_dir }}:/media
+      - /etc/localtime:/etc/localtime:ro

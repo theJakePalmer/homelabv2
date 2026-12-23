@@ -1,8 +1,35 @@
 ---
 # Proxmox Backup Server on pbs01. PBS is installed manually from the ISO
-# attached by OpenTofu; this role is for post-install configuration once done.
+# attached by OpenTofu; this role configures the datastore, jobs, and API user.
 pbs_datastore_name: homelab-backups
 pbs_web_port: 8007
-pbs_datastore_disk: /dev/disk/by-id/CHANGE-ME # CHANGE ME: by-id path for scsi1
-# TODO: define retention/prune policies, sync/verify jobs, and PVE storage
-# integration. Never expose the PBS web/API port to untrusted networks.
+
+# Dedicated scsi1 disk by-id path inside pbs01. CHANGE ME before enabling the
+# PBS play in site.yml. Formatting is destructive; verify the path first.
+pbs_datastore_disk: /dev/disk/by-id/CHANGE-ME
+
+pbs_datastore_root: /mnt/datastore
+pbs_datastore_path: "{{ pbs_datastore_root }}/{{ pbs_datastore_name }}"
+pbs_manage_datastore_disk: true
+pbs_filesystem: ext4
+pbs_datastore_mount_opts: defaults,noatime
+pbs_datastore_comment: "Homelab backup datastore"
+
+# Retention / maintenance jobs.
+pbs_gc_schedule: "sat 03:00"
+pbs_prune_job_id: "prune-{{ pbs_datastore_name }}"
+pbs_prune_schedule: daily
+pbs_keep_last: 3
+pbs_keep_daily: 7
+pbs_keep_weekly: 4
+pbs_keep_monthly: 6
+pbs_verify_job_id: "verify-{{ pbs_datastore_name }}"
+pbs_verify_schedule: weekly
+pbs_verify_outdated_after: 30
+
+# Least-privilege PVE integration account. The generated token secret is saved
+# to pbs_api_token_secret_file (root-only) so it can be pasted into PVE.
+pbs_configure_api_user: true
+pbs_api_user: backup@pbs
+pbs_api_token_name: pve
+pbs_api_token_secret_file: /root/pbs-api-token-secret

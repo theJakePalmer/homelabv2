@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: nas
   author: homelab
-  description: Post-install OpenMediaVault configuration for nas01 (scaffold).
+  description: Post-install OpenMediaVault configuration for nas01.
   license: MIT
   min_ansible_version: "2.15"
 dependencies: []

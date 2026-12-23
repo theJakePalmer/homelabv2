@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: frigate
   author: homelab
-  description: Frigate NVR deployment and configuration for nvr01 (scaffold).
+  description: Frigate NVR deployment and configuration for nvr01.
   license: MIT
   min_ansible_version: "2.15"
 dependencies:

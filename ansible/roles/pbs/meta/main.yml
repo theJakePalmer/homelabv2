@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: pbs
   author: homelab
-  description: Post-install Proxmox Backup Server configuration for pbs01 (scaffold).
+  description: Post-install Proxmox Backup Server configuration for pbs01.
   license: MIT
   min_ansible_version: "2.15"
 dependencies: []

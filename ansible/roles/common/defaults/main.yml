@@ -6,10 +6,18 @@ common_debian_packages:
   - curl
   - htop
   - jq
+  - sudo
   - vim
 common_redhat_packages:
   - ca-certificates
   - curl
   - htop
   - jq
+  - sudo
   - vim-enhanced
+
+# Managed interactive user created inside LXC containers (the Proxmox LXC
+# user_account API only configures root SSH keys, not arbitrary usernames).
+common_lxc_user: ops
+common_lxc_user_ssh_keys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICr3zofLys716ODhe1HCEdHIWi//qgac+0vZOirsnJGC jake palmer@DJDPB94"

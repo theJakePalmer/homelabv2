@@ -42,15 +42,15 @@ terraform {
 # centralized in locals.tf; the rest of each guest is written explicitly in
 # containers.tf and vms.tf.
 variable "pve_main_node" {
-  description = "BIG NODE"
+  description = "First/main Proxmox node"
   type        = string
-  default     = "pve01"
+  default     = "banana"
 }
 
 variable "pve_secondary_node" {
-  description = "Mini PC"
+  description = "Second/secondary Proxmox node"
   type        = string
-  default     = "pve02"
+  default     = "strawberry"
 }
 
 # Empty provider block: the PROXMOX_VE_* environment variables configure it.

@@ -1,9 +1,26 @@
 ---
-# Hermes AI agent on hermes01 (Fedora Cloud Base VM, login user "fedora").
+# Hermes AI agent on hermes01 (Fedora Cloud Base VM, login user "ops").
 hermes_service_user: hermes
+hermes_service_group: hermes
 hermes_install_dir: /opt/hermes
+hermes_config_dir: /etc/hermes
+hermes_log_dir: /var/log/hermes
+# Path to the Hermes executable installed under hermes_install_dir.
+hermes_exec_start: /opt/hermes/bin/hermes
+hermes_service_enabled: true
+
 # Keep this true: Hermes must only receive read-only MCP/infrastructure access.
 hermes_mcp_read_only: true
-# TODO: list MCP servers/endpoints and read-only credentials here (never commit
-# secrets; use Ansible Vault or an external secret store).
+
+# List of MCP servers/endpoints. Put non-secret connection settings here;
+# keep tokens/passwords in hermes_env (sourced from Ansible Vault externally).
+# Example:
+# hermes_mcp_servers:
+#   - name: proxmox
+#     url: https://192.168.2.162:8443/mcp
+#     read_only: true
 hermes_mcp_servers: []
+
+# Environment variables written to /etc/hermes/hermes.env (0640 root:hermes).
+# Never commit secrets here; supply via Ansible Vault or an external store.
+hermes_env: {}

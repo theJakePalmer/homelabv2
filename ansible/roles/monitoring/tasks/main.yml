@@ -1,18 +1,74 @@
 ---
-# TODO: Implement the monitoring stack on monitor01.
-# Planned scope:
-#   - Create {{ monitoring_stack_dir }} and a Docker Compose project.
-#   - Grafana (port {{ monitoring_grafana_port }}) with persistent data volume.
-#   - Prometheus (port {{ monitoring_prometheus_port }}) scraping node_exporter
-#     on all managed guests and itself.
-#   - Alertmanager (port {{ monitoring_alertmanager_port }}) with receivers
-#     for alerting (email, ntfy, Gotify, etc.).
-#   - Loki (port {{ monitoring_loki_port }}) for logs; wire log shipping in the
-#     monitoring-agent role.
-#   - Firewall rules allowing only the LAN/admin network to reach the UIs.
-- name: Report that the monitoring stack is not implemented yet
-  ansible.builtin.debug:
-    msg: >-
-      monitoring role is a scaffold. Docker is installed via the role
-      dependency, but Grafana, Prometheus, Loki, and Alertmanager still need
-      to be added under {{ monitoring_stack_dir }}.
+# Deploys Grafana, Prometheus, Alertmanager, and Loki via Docker Compose on monitor01.
+- name: Check that the monitoring role target is Debian/Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+    fail_msg: "The monitoring role currently supports Debian/Ubuntu only."
+    quiet: true
+
+- name: Create monitoring directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ monitoring_stack_dir }}"
+    - "{{ monitoring_stack_dir }}/prometheus"
+    - "{{ monitoring_stack_dir }}/alertmanager"
+    - "{{ monitoring_stack_dir }}/loki"
+    - "{{ monitoring_stack_dir }}/grafana"
+    - "{{ monitoring_stack_dir }}/grafana/provisioning"
+
+- name: Render Prometheus configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ monitoring_stack_dir }}/prometheus/prometheus.yml"
+    mode: "0644"
+
+- name: Render Alertmanager configuration
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ monitoring_stack_dir }}/alertmanager/alertmanager.yml"
+    mode: "0644"
+
+- name: Render Loki configuration
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: "{{ monitoring_stack_dir }}/loki/loki.yml"
+    mode: "0644"
+
+- name: Render Grafana datasource provisioning
+  ansible.builtin.template:
+    src: grafana-datasources.yml.j2
+    dest: "{{ monitoring_stack_dir }}/grafana/provisioning/datasources.yml"
+    mode: "0644"
+
+- name: Render monitoring Docker Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ monitoring_stack_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Ensure monitoring stack containers are running
+  ansible.builtin.command:
+    cmd: docker compose -f {{ monitoring_stack_dir }}/docker-compose.yml up -d --remove-orphans
+    chdir: "{{ monitoring_stack_dir }}"
+  register: monitoring_compose_result
+  changed_when: >-
+    'Started' in monitoring_compose_result.stdout or
+    'Created' in monitoring_compose_result.stdout or
+    'Recreated' in monitoring_compose_result.stdout
+
+- name: Wait for monitoring web and API ports
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ item }}"
+    timeout: 90
+  loop:
+    - "{{ monitoring_grafana_port }}"
+    - "{{ monitoring_prometheus_port }}"
+    - "{{ monitoring_alertmanager_port }}"
+    - "{{ monitoring_loki_port }}"

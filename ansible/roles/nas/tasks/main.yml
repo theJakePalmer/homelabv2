@@ -1,20 +1,350 @@
 ---
-# TODO: Implement post-install OpenMediaVault configuration for nas01.
-# Prerequisites before enabling this play in site.yml:
-#   - Complete the manual OMV ISO installation in the Proxmox console.
-#   - Confirm the HBA is passed through (see the hostpci block in vms.tf) and
-#     both 6 TB HDDs are visible inside the VM.
-#   - Authorize an SSH key for the account listed in inventory/hosts.yml.
-#
-# Planned scope:
-#   - Install/update OMV plugins via omv-apt and configure OMV with omv-rpc.
-#   - Create the data filesystem/RAID layout on the two 6 TB HDDs (destructive:
-#     gate this carefully or keep initial storage setup manual).
-#   - Configure users, shared folders, SMB/NFS exports, SMART monitoring, and
-#     email notifications.
-- name: Report that the OpenMediaVault post-install role is not implemented yet
-  ansible.builtin.debug:
-    msg: >-
-      nas role is a scaffold. Install OpenMediaVault manually from the ISO,
-      verify the HBA passthrough and both 6 TB disks, then implement post-install
-      configuration here.
+# Post-install OpenMediaVault configuration for nas01.
+- name: Check that the nas role target is Debian/Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+    fail_msg: "The nas role currently supports Debian/Ubuntu only."
+    quiet: true
+
+- name: Check that OpenMediaVault is installed
+  ansible.builtin.stat:
+    path: /etc/openmediavault/config.xml
+  register: nas_omv_config
+
+- name: Check OMV command-line tools exist
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: nas_omv_tools
+  loop:
+    - /usr/sbin/omv-rpc
+    - /usr/sbin/omv-confdbadm
+
+- name: Fail when OpenMediaVault is not installed
+  ansible.builtin.assert:
+    that:
+      - nas_omv_config.stat.exists
+      - nas_omv_tools.results | selectattr('stat.exists') | list | length == 2
+    fail_msg: >-
+      OpenMediaVault is not installed or its CLI tools are missing. Complete the
+      manual OMV ISO install in the Proxmox console first.
+    quiet: true
+
+- name: Install NAS maintenance packages
+  ansible.builtin.apt:
+    name:
+      - smartmontools
+      - mdadm
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure SMART monitoring service is enabled and running
+  ansible.builtin.systemd_service:
+    name: smartd.service
+    state: started
+    enabled: true
+
+# Optional destructive setup of the two HBA data disks as a RAID1 array.
+- name: Set up OMV data RAID1 array
+  when: nas_manage_storage | bool
+  block:
+    - name: Validate data disk configuration
+      ansible.builtin.assert:
+        that:
+          - nas_data_disks | length == 2
+          - nas_data_disks | select('search', 'CHANGE-ME') | list | length == 0
+          - nas_data_disks | unique | length == 2
+        fail_msg: >-
+          Set nas_data_disks to the two by-id paths of the 6 TB HBA disks, or
+          keep nas_manage_storage false and configure storage in OMV.
+        quiet: true
+
+    - name: Check data disks exist
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: true
+      register: nas_data_disk_stats
+      loop: "{{ nas_data_disks }}"
+
+    - name: Fail when a data disk is missing
+      ansible.builtin.assert:
+        that:
+          - (nas_data_disk_stats.results | selectattr('stat.exists') | list | length) == (nas_data_disks | length)
+        fail_msg: >-
+          One or more data disks were not found. Verify the HBA passthrough is
+          enabled and both 6 TB disks are visible in nas01.
+        quiet: true
+
+    - name: Check whether the RAID1 array exists
+      ansible.builtin.stat:
+        path: "{{ nas_md_device }}"
+      register: nas_md_stat
+
+    - name: Create RAID1 array
+      ansible.builtin.command:
+        cmd: >-
+          mdadm --create {{ nas_md_device }}
+          --run
+          --name={{ nas_md_name }}
+          --level=1
+          --raid-devices={{ nas_data_disks | length }}
+          --metadata=1.2
+          --assume-clean
+          {{ nas_data_disks | join(' ') }}
+        creates: "{{ nas_md_device }}"
+      when: not nas_md_stat.stat.exists
+
+    - name: Ensure data filesystem exists
+      ansible.builtin.filesystem:
+        fstype: "{{ nas_filesystem }}"
+        dev: "{{ nas_md_device }}"
+        force: false
+
+    - name: Read OMV filesystem mountpoints
+      ansible.builtin.command:
+        cmd: omv-confdbadm read conf.system.filesystem.mountpoint
+      register: nas_mountpoints_before
+      changed_when: false
+
+    - name: Parse OMV filesystem mountpoints
+      ansible.builtin.set_fact:
+        nas_mountpoints: >-
+          {{ ((nas_mountpoints_before.stdout | trim)
+              if (nas_mountpoints_before.stdout | trim | length > 0)
+              else '[]') | from_json }}
+
+    - name: Check whether the RAID filesystem is registered in OMV
+      ansible.builtin.set_fact:
+        nas_md_registered: >-
+          {{ (nas_mountpoints | selectattr('fsname', 'defined')
+              | selectattr('fsname', 'search', nas_md_name)
+              | list | length) > 0 }}
+
+    - name: Register RAID filesystem mountpoint in OMV
+      ansible.builtin.command:
+        argv:
+          - omv-rpc
+          - -u
+          - "{{ nas_admin_user }}"
+          - FileSystemMgmt
+          - setMountPoint
+          - '{"id":"{{ nas_md_device }}","comment":"{{ nas_data_comment }}"}'
+      when: not (nas_md_registered | bool)
+      changed_when: true
+
+    - name: Apply OMV fstab configuration
+      ansible.builtin.command:
+        argv:
+          - omv-rpc
+          - -u
+          - "{{ nas_admin_user }}"
+          - Config
+          - applyChanges
+          - '{"modules":["fstab"],"force":true}'
+      when: not (nas_md_registered | bool)
+      changed_when: true
+
+- name: Read OMV filesystem mountpoints
+  ansible.builtin.command:
+    cmd: omv-confdbadm read conf.system.filesystem.mountpoint
+  register: nas_mountpoints_raw
+  changed_when: false
+
+- name: Parse OMV filesystem mountpoints
+  ansible.builtin.set_fact:
+    nas_mountpoints: >-
+      {{ ((nas_mountpoints_raw.stdout | trim)
+          if (nas_mountpoints_raw.stdout | trim | length > 0)
+          else '[]') | from_json }}
+
+- name: Determine OMV storage mountpoint reference
+  ansible.builtin.set_fact:
+    nas_storage_mntent_uuid: >-
+      {% if nas_storage_mntentref | length > 0 -%}
+      {{ nas_storage_mntentref }}
+      {%- elif nas_manage_storage | bool -%}
+      {{ (nas_mountpoints | selectattr('fsname', 'defined')
+          | selectattr('fsname', 'search', nas_md_name)
+          | list | first | default({})).get('uuid', '') }}
+      {%- else -%}
+      {{ (nas_mountpoints | rejectattr('dir', 'equalto', '/')
+          | list | first | default({})).get('uuid', '') }}
+      {%- endif -%}
+
+- name: Require an OMV storage mountpoint for shared folders
+  ansible.builtin.assert:
+    that:
+      - nas_storage_mntent_uuid | length > 0
+    fail_msg: >-
+      No OMV filesystem mountpoint was found. Create/mount the data filesystem
+      in OMV first or set nas_storage_mntentref.
+    quiet: true
+  when: nas_shared_folders | length > 0
+
+- name: Read existing OMV shared folders
+  ansible.builtin.command:
+    cmd: omv-confdbadm read conf.system.sharedfolder
+  register: nas_sharedfolders_raw
+  changed_when: false
+
+- name: Parse existing OMV shared folders
+  ansible.builtin.set_fact:
+    nas_existing_sharedfolders: >-
+      {{ ((nas_sharedfolders_raw.stdout | trim)
+          if (nas_sharedfolders_raw.stdout | trim | length > 0)
+          else '[]') | from_json }}
+
+- name: Create or update OMV shared folders
+  ansible.builtin.command:
+    argv:
+      - omv-rpc
+      - -u
+      - "{{ nas_admin_user }}"
+      - ShareMgmt
+      - set
+      - "{{ nas_shared_folder_payload | to_json }}"
+  vars:
+    existing_share: >-
+      {{ nas_existing_sharedfolders | selectattr('name', 'equalto', item.name)
+         | list | first | default({}) }}
+    share_path: "{{ item.path | default(item.name) }}"
+    nas_shared_folder_payload:
+      uuid: "{{ existing_share.get('uuid', 'fa4b1c66-ef79-11e5-87a0-0002b3a176b4') }}"
+      mntentref: "{{ nas_storage_mntent_uuid }}"
+      name: "{{ item.name }}"
+      reldirpath: "{{ share_path }}"
+      mode: "{{ item.mode | default('775') | string }}"
+      comment: "{{ item.comment | default('') }}"
+  loop: "{{ nas_shared_folders }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: >-
+    not existing_share or
+    existing_share.get('mntentref', '') != nas_storage_mntent_uuid or
+    existing_share.get('reldirpath', '') != share_path or
+    (existing_share.get('mode', '775') | string) != (item.mode | default('775') | string) or
+    existing_share.get('comment', '') != (item.comment | default(''))
+  changed_when: true
+
+# Re-read shared folders so SMB/NFS shares can resolve OMV's generated UUIDs.
+- name: Read OMV shared folders after updates
+  ansible.builtin.command:
+    cmd: omv-confdbadm read conf.system.sharedfolder
+  register: nas_sharedfolders_current_raw
+  changed_when: false
+  when: (nas_smb_shares | length > 0) or (nas_nfs_shares | length > 0)
+
+- name: Parse OMV shared folders after updates
+  ansible.builtin.set_fact:
+    nas_sharedfolders_current: >-
+      {{ ((nas_sharedfolders_current_raw.stdout | trim)
+          if (nas_sharedfolders_current_raw.stdout | trim | length > 0)
+          else '[]') | from_json }}
+  when: (nas_smb_shares | length > 0) or (nas_nfs_shares | length > 0)
+
+- name: Configure SMB shares
+  when: nas_smb_shares | length > 0
+  block:
+    - name: Read existing OMV SMB shares
+      ansible.builtin.command:
+        cmd: omv-confdbadm read conf.service.smb.share
+      register: nas_smb_raw
+      changed_when: false
+      failed_when: false
+
+    - name: Parse existing OMV SMB shares
+      ansible.builtin.set_fact:
+        nas_existing_smb_shares: >-
+          {{ ((nas_smb_raw.stdout | trim)
+              if (nas_smb_raw.stdout | trim | length > 0)
+              else '[]') | from_json }}
+
+    - name: Create or update OMV SMB shares
+      ansible.builtin.command:
+        argv:
+          - omv-rpc
+          - -u
+          - "{{ nas_admin_user }}"
+          - SMB
+          - setShare
+          - "{{ nas_smb_payload | to_json }}"
+      vars:
+        target_folder: >-
+          {{ nas_sharedfolders_current | selectattr('name', 'equalto', item.shared_folder)
+             | list | first | default({}) }}
+        existing_smb: >-
+          {{ nas_existing_smb_shares | selectattr('sharedfolderref', 'equalto', target_folder.get('uuid', ''))
+             | list | first | default({}) }}
+        nas_smb_payload:
+          uuid: "{{ existing_smb.get('uuid', 'fa4b1c66-ef79-11e5-87a0-0002b3a176b4') }}"
+          sharedfolderref: "{{ item.sharedfolderref | default(target_folder.get('uuid', '')) }}"
+          comment: "{{ item.comment | default('') }}"
+          guest: "{{ item.guest | default(false) }}"
+          browseable: "{{ item.browseable | default(true) }}"
+          readonly: "{{ item.readonly | default(false) }}"
+          extraoptions: "{{ item.extra_options | default('') }}"
+      loop: "{{ nas_smb_shares }}"
+      loop_control:
+        label: "{{ item.shared_folder | default(item.name | default('smb')) }}"
+      when: >-
+        not existing_smb or
+        existing_smb.get('comment', '') != (item.comment | default('')) or
+        (existing_smb.get('guest', false) | bool) != (item.guest | default(false) | bool) or
+        (existing_smb.get('browseable', true) | bool) != (item.browseable | default(true) | bool) or
+        (existing_smb.get('readonly', false) | bool) != (item.readonly | default(false) | bool) or
+        existing_smb.get('extraoptions', '') != (item.extra_options | default(''))
+      changed_when: true
+      notify: Apply OMV SMB configuration
+
+- name: Configure NFS exports
+  when: nas_nfs_shares | length > 0
+  block:
+    - name: Read existing OMV NFS shares
+      ansible.builtin.command:
+        cmd: omv-confdbadm read conf.service.nfs.share
+      register: nas_nfs_raw
+      changed_when: false
+      failed_when: false
+
+    - name: Parse existing OMV NFS shares
+      ansible.builtin.set_fact:
+        nas_existing_nfs_shares: >-
+          {{ ((nas_nfs_raw.stdout | trim)
+              if (nas_nfs_raw.stdout | trim | length > 0)
+              else '[]') | from_json }}
+
+    - name: Create or update OMV NFS shares
+      ansible.builtin.command:
+        argv:
+          - omv-rpc
+          - -u
+          - "{{ nas_admin_user }}"
+          - NFS
+          - setShare
+          - "{{ nas_nfs_payload | to_json }}"
+      vars:
+        target_folder: >-
+          {{ nas_sharedfolders_current | selectattr('name', 'equalto', item.shared_folder)
+             | list | first | default({}) }}
+        existing_nfs: >-
+          {{ nas_existing_nfs_shares | selectattr('sharedfolderref', 'equalto', target_folder.get('uuid', ''))
+             | list | first | default({}) }}
+        nas_nfs_payload:
+          uuid: "{{ existing_nfs.get('uuid', 'fa4b1c66-ef79-11e5-87a0-0002b3a176b4') }}"
+          sharedfolderref: "{{ item.sharedfolderref | default(target_folder.get('uuid', '')) }}"
+          client: "{{ item.client | default('*') }}"
+          options: "{{ item.options | default(nas_nfs_options) }}"
+          extraoptions: "{{ item.extra_options | default('') }}"
+          comment: "{{ item.comment | default('') }}"
+      loop: "{{ nas_nfs_shares }}"
+      loop_control:
+        label: "{{ item.shared_folder | default(item.name | default('nfs')) }}"
+      when: >-
+        not existing_nfs or
+        existing_nfs.get('client', '*') != (item.client | default('*')) or
+        existing_nfs.get('options', nas_nfs_options) != (item.options | default(nas_nfs_options)) or
+        existing_nfs.get('extraoptions', '') != (item.extra_options | default('')) or
+        existing_nfs.get('comment', '') != (item.comment | default(''))
+      changed_when: true
+      notify: Apply OMV NFS configuration

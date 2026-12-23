@@ -11,4 +11,4 @@ docker_packages:
   - docker-compose-plugin
 # Users added to the docker group (so they can run docker without sudo).
 docker_users:
-  - debian
+  - ops

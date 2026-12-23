@@ -1,14 +1,28 @@
 ---
 # Central monitoring stack on monitor01 (secondary Proxmox node).
 # The docker role is a dependency (see meta/main.yml), so Docker is installed
-# first. The stack itself is still a TODO in tasks/main.yml.
+# first.
 monitoring_stack_dir: /opt/monitoring
+monitoring_bind_address: 0.0.0.0
 monitoring_grafana_port: 3000
 monitoring_prometheus_port: 9090
 monitoring_alertmanager_port: 9093
 monitoring_loki_port: 3100
-# Suggested images (pin exact versions when you implement the stack):
-monitoring_grafana_image: grafana/grafana-oss
-monitoring_prometheus_image: prom/prometheus
-monitoring_alertmanager_image: prom/alertmanager
-monitoring_loki_image: grafana/loki
+
+# Pinned images for reproducible deployments (adjust tags as needed).
+monitoring_grafana_image: grafana/grafana-oss:11.6.0
+monitoring_prometheus_image: prom/prometheus:v3.2.1
+monitoring_alertmanager_image: prom/alertmanager:v0.28.1
+monitoring_loki_image: grafana/loki:3.4.2
+
+monitoring_node_exporter_port: 9100
+monitoring_scrape_interval: 15s
+monitoring_prometheus_retention: 30d
+monitoring_loki_retention: 30d
+
+# Grafana initial admin credentials. Override via Ansible Vault in production.
+monitoring_grafana_admin_user: admin
+monitoring_grafana_admin_password: admin
+
+# Optional Alertmanager webhook receiver (e.g. ntfy/Gotify relay).
+monitoring_alertmanager_webhook_url: ""

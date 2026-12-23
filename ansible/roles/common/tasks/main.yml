@@ -34,3 +34,31 @@
   ansible.builtin.debug:
     msg: "common role has no package tasks for os_family={{ ansible_facts['os_family'] }}"
   when: ansible_facts['os_family'] not in ['Debian', 'RedHat']
+
+# LXC containers: create the managed interactive user with sudo access.
+- name: Ensure managed LXC user exists
+  ansible.builtin.user:
+    name: "{{ common_lxc_user }}"
+    shell: /bin/bash
+    create_home: true
+    groups: "{{ 'sudo' if ansible_facts['os_family'] == 'Debian' else 'wheel' }}"
+    append: true
+  when: inventory_hostname in groups['lxc']
+
+- name: Ensure managed LXC user SSH directory exists
+  ansible.builtin.file:
+    path: "/home/{{ common_lxc_user }}/.ssh"
+    state: directory
+    owner: "{{ common_lxc_user }}"
+    group: "{{ common_lxc_user }}"
+    mode: "0700"
+  when: inventory_hostname in groups['lxc']
+
+- name: Install managed LXC user authorized keys
+  ansible.builtin.copy:
+    dest: "/home/{{ common_lxc_user }}/.ssh/authorized_keys"
+    content: "{{ (common_lxc_user_ssh_keys | join('\n')) }}\n"
+    owner: "{{ common_lxc_user }}"
+    group: "{{ common_lxc_user }}"
+    mode: "0600"
+  when: inventory_hostname in groups['lxc']

@@ -1,14 +1,89 @@
 ---
-# TODO: Implement the Hermes AI agent on Fedora (hermes01).
-# Planned scope:
-#   - Create the dedicated service user "{{ hermes_service_user }}" and install
-#     Hermes under {{ hermes_install_dir }} (container or native service).
-#   - Configure read-only MCP server connections and credentials via Vault.
-#   - Add a hardened systemd unit, logging, and health checks.
-#   - Restrict outbound/inbound network access and verify that every MCP token
-#     and infrastructure credential is read-only before enabling the service.
-- name: Report that the Hermes role is not implemented yet
+# Prepares the Hermes AI agent service on Fedora with read-only MCP access only.
+- name: Check that the hermes role target is Fedora/RHEL
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+    fail_msg: "The hermes role currently supports Fedora/RHEL only."
+    quiet: true
+
+- name: Enforce read-only MCP access for Hermes
+  ansible.builtin.assert:
+    that:
+      - hermes_mcp_read_only | bool
+    fail_msg: "hermes_mcp_read_only must stay true; Hermes is not allowed write access."
+    quiet: true
+
+- name: Create Hermes service group
+  ansible.builtin.group:
+    name: "{{ hermes_service_group }}"
+    system: true
+
+- name: Create Hermes service user
+  ansible.builtin.user:
+    name: "{{ hermes_service_user }}"
+    group: "{{ hermes_service_group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ hermes_install_dir }}"
+    create_home: false
+
+- name: Create Hermes directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ hermes_install_dir }}", owner: "{{ hermes_service_user }}", group: "{{ hermes_service_group }}", mode: "0750" }
+    - { path: "{{ hermes_config_dir }}", owner: "root", group: "{{ hermes_service_group }}", mode: "0750" }
+    - { path: "{{ hermes_log_dir }}", owner: "{{ hermes_service_user }}", group: "{{ hermes_service_group }}", mode: "0750" }
+
+- name: Render Hermes configuration
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ hermes_config_dir }}/config.yml"
+    owner: root
+    group: "{{ hermes_service_group }}"
+    mode: "0640"
+  notify: Restart Hermes
+
+- name: Render Hermes environment file
+  ansible.builtin.template:
+    src: hermes.env.j2
+    dest: "{{ hermes_config_dir }}/hermes.env"
+    owner: root
+    group: "{{ hermes_service_group }}"
+    mode: "0640"
+  no_log: true
+  notify: Restart Hermes
+
+- name: Render hardened Hermes systemd unit
+  ansible.builtin.template:
+    src: hermes.service.j2
+    dest: /etc/systemd/system/hermes.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Hermes
+
+- name: Check whether the Hermes executable is installed
+  ansible.builtin.stat:
+    path: "{{ (hermes_exec_start.split(' ') | first) }}"
+    follow: true
+  register: hermes_binary
+
+- name: Warn when the Hermes executable is not installed yet
   ansible.builtin.debug:
     msg: >-
-      hermes role is a scaffold. Install and configure the Hermes agent for
-      user {{ hermes_service_user }}, with read-only MCP access only.
+      Hermes unit and configuration are installed, but {{ hermes_exec_start }}
+      does not exist yet. Service remains stopped until the binary is placed there.
+  when: not hermes_binary.stat.exists
+
+- name: Ensure Hermes service is in the desired state
+  ansible.builtin.systemd_service:
+    name: hermes.service
+    daemon_reload: true
+    enabled: "{{ hermes_service_enabled | bool and hermes_binary.stat.exists }}"
+    state: "{{ 'started' if (hermes_service_enabled | bool and hermes_binary.stat.exists) else 'stopped' }}"

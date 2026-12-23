@@ -1,0 +1,5 @@
+---
+# Managed by Ansible. Secrets belong in /etc/hermes/hermes.env (Ansible Vault).
+mcp_read_only: {{ hermes_mcp_read_only | bool | lower }}
+mcp_servers:
+{{ hermes_mcp_servers | to_nice_yaml(indent=2) | indent(2, true) }}

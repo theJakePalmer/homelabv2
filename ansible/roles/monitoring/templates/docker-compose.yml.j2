@@ -1,0 +1,63 @@
+---
+services:
+  prometheus:
+    image: {{ monitoring_prometheus_image }}
+    container_name: monitoring-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ monitoring_prometheus_retention }}
+    ports:
+      - "{{ monitoring_bind_address }}:{{ monitoring_prometheus_port }}:9090"
+    volumes:
+      - {{ monitoring_stack_dir }}/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  alertmanager:
+    image: {{ monitoring_alertmanager_image }}
+    container_name: monitoring-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "{{ monitoring_bind_address }}:{{ monitoring_alertmanager_port }}:9093"
+    volumes:
+      - {{ monitoring_stack_dir }}/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+
+  loki:
+    image: {{ monitoring_loki_image }}
+    container_name: monitoring-loki
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/loki.yml
+    ports:
+      - "{{ monitoring_bind_address }}:{{ monitoring_loki_port }}:3100"
+    volumes:
+      - {{ monitoring_stack_dir }}/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  grafana:
+    image: {{ monitoring_grafana_image }}
+    container_name: monitoring-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - loki
+    environment:
+      GF_SECURITY_ADMIN_USER: "{{ monitoring_grafana_admin_user }}"
+      GF_SECURITY_ADMIN_PASSWORD: "{{ monitoring_grafana_admin_password }}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "{{ monitoring_bind_address }}:{{ monitoring_grafana_port }}:3000"
+    volumes:
+      - {{ monitoring_stack_dir }}/grafana/provisioning/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  loki-data:
+  grafana-data:

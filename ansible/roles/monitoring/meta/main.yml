@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: monitoring
   author: homelab
-  description: Central Grafana, Prometheus, Loki, and Alertmanager stack for monitor01 (scaffold).
+  description: Central Grafana, Prometheus, Loki, and Alertmanager stack for monitor01.
   license: MIT
   min_ansible_version: "2.15"
 dependencies:

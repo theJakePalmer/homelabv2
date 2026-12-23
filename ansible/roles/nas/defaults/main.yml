@@ -1,7 +1,40 @@
 ---
 # OpenMediaVault NAS on nas01. OMV is installed manually from the ISO attached
-# by OpenTofu; this role is for post-install configuration once that is done.
+# by OpenTofu; this role handles post-install configuration.
 nas_admin_user: admin
 nas_hba_mapping_name: nas01-hba
-# TODO: define data pool/RAID layout for the two 6 TB HDDs passed through the
-# HBA, shares, users/groups, SMB/NFS settings, SMART checks, and snapshots.
+
+# Destructive storage setup is opt-in. When true, the two data disks are
+# assembled into a RAID1 array, formatted as ext4 (if no filesystem exists),
+# and registered/mounted by OMV.
+nas_manage_storage: false
+nas_data_disks:
+  - /dev/disk/by-id/CHANGE-ME-1
+  - /dev/disk/by-id/CHANGE-ME-2
+nas_md_device: /dev/md/nas-data
+nas_md_name: nas-data
+nas_filesystem: ext4
+nas_data_comment: "NAS data array"
+
+# OMV mountpoint config UUID used as mntentref for shared folders. Leave empty
+# to auto-select the data array mountpoint (or first non-root mountpoint when
+# nas_manage_storage is false).
+nas_storage_mntentref: ""
+
+# Shared folders. Each item: { name, path, comment, mode }.
+# Example:
+# nas_shared_folders:
+#   - name: media
+#     path: media/
+#     comment: "Media library"
+#     mode: "775"
+nas_shared_folders: []
+
+# SMB shares. Each item: { shared_folder, comment, guest, browseable, readonly,
+# extra_options }. shared_folder is the OMV shared folder name above.
+nas_smb_shares: []
+
+# NFS exports. Each item: { shared_folder, client, options, extra_options,
+# comment }. shared_folder is the OMV shared folder name above.
+nas_nfs_options: "rw"
+nas_nfs_shares: []

@@ -1,0 +1,10 @@
+---
+- name: Apply OMV SMB configuration
+  ansible.builtin.command:
+    cmd: omv-salt deploy run samba
+  changed_when: true
+
+- name: Apply OMV NFS configuration
+  ansible.builtin.command:
+    cmd: omv-salt deploy run nfs
+  changed_when: true

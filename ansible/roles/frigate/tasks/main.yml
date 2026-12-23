@@ -1,17 +1,113 @@
 ---
-# TODO: Implement Frigate on nvr01.
-# Planned scope:
-#   - Mount the dedicated recordings disk (scsi1 placeholder in OpenTofu) at
-#     {{ frigate_media_dir }} and create the config/media directories.
-#   - Deploy Frigate via Docker Compose under {{ frigate_stack_dir }} with
-#     config, media, and database volumes.
-#   - Add iGPU (/dev/dri) or USB Coral passthrough in Proxmox and map the
-#     device into the container for object detection.
-#   - Configure cameras, MQTT, detectors, recordings retention, and alerts.
-#   - Open only the required web/RTSP ports to trusted networks.
-- name: Report that the Frigate role is not implemented yet
+# Deploys Frigate NVR via Docker Compose on nvr01.
+- name: Check that the frigate role target is Debian/Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+    fail_msg: "The frigate role currently supports Debian/Ubuntu only."
+    quiet: true
+
+# Optionally prepare the dedicated recordings disk (OpenTofu scsi1).
+- name: Manage the dedicated recordings disk
+  when: frigate_manage_recordings_disk | bool
+  block:
+    - name: Validate recordings disk path
+      ansible.builtin.assert:
+        that:
+          - frigate_recordings_device | length > 0
+          - "'CHANGE-ME' not in frigate_recordings_device"
+        fail_msg: >-
+          Set frigate_recordings_device to the recordings disk by-id path
+          (or set frigate_manage_recordings_disk: false to use the OS disk).
+        quiet: true
+
+    - name: Check recordings disk exists
+      ansible.builtin.stat:
+        path: "{{ frigate_recordings_device }}"
+        follow: true
+      register: frigate_recordings_device_stat
+
+    - name: Fail when recordings disk is missing
+      ansible.builtin.assert:
+        that:
+          - frigate_recordings_device_stat.stat.exists
+        fail_msg: "Recordings disk {{ frigate_recordings_device }} was not found."
+        quiet: true
+
+    - name: Create recordings directory
+      ansible.builtin.file:
+        path: "{{ frigate_media_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Ensure recordings filesystem exists
+      ansible.builtin.filesystem:
+        fstype: "{{ frigate_recordings_filesystem }}"
+        dev: "{{ frigate_recordings_device }}"
+        force: false
+
+    - name: Mount recordings disk
+      ansible.builtin.mount:
+        path: "{{ frigate_media_dir }}"
+        src: "{{ frigate_recordings_device }}"
+        fstype: "{{ frigate_recordings_filesystem }}"
+        opts: "{{ frigate_recordings_mount_opts }}"
+        state: mounted
+
+- name: Create recordings directory on OS disk
+  ansible.builtin.file:
+    path: "{{ frigate_media_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: not (frigate_manage_recordings_disk | bool)
+
+- name: Create Frigate directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ frigate_stack_dir }}"
+    - "{{ frigate_config_dir }}"
+
+- name: Render Frigate configuration
+  ansible.builtin.template:
+    src: frigate-config.yml.j2
+    dest: "{{ frigate_config_dir }}/config.yml"
+    mode: "0644"
+
+- name: Render Frigate Docker Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ frigate_stack_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Ensure Frigate container is running
+  ansible.builtin.command:
+    cmd: docker compose -f {{ frigate_stack_dir }}/docker-compose.yml up -d --remove-orphans
+    chdir: "{{ frigate_stack_dir }}"
+  register: frigate_compose_result
+  changed_when: >-
+    'Started' in frigate_compose_result.stdout or
+    'Created' in frigate_compose_result.stdout or
+    'Recreated' in frigate_compose_result.stdout
+
+- name: Wait for Frigate web interface
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ frigate_web_port }}"
+    timeout: 120
+  when: frigate_cameras | length > 0
+
+- name: Remind that Frigate has no cameras configured yet
   ansible.builtin.debug:
     msg: >-
-      frigate role is a scaffold. Docker is installed via the role dependency,
-      but Frigate deployment, recordings storage, cameras, and detector
-      passthrough still need to be implemented.
+      Frigate is deployed but frigate_cameras is empty; add cameras in the
+      frigate role defaults/host_vars to start recording streams.
+  when: frigate_cameras | length == 0

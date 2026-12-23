@@ -1,0 +1,30 @@
+---
+mqtt:
+  enabled: {{ frigate_mqtt_enabled | bool | lower }}
+{% if frigate_mqtt_enabled | bool %}
+  host: {{ frigate_mqtt_host }}
+  port: {{ frigate_mqtt_port }}
+{% if frigate_mqtt_user | length > 0 %}
+  user: {{ frigate_mqtt_user }}
+{% endif %}
+{% if frigate_mqtt_password | length > 0 %}
+  password: "{{ frigate_mqtt_password }}"
+{% endif %}
+{% endif %}
+
+detectors:
+{{ frigate_detectors | to_nice_yaml(indent=2) | indent(2, true) }}
+
+cameras:
+{{ frigate_cameras | to_nice_yaml(indent=2) | indent(2, true) }}
+
+record:
+  enabled: {{ frigate_record_enabled | bool | lower }}
+  retain:
+    days: {{ frigate_retain_days }}
+  alerts:
+    retain:
+      days: {{ frigate_alerts_retain_days }}
+  detections:
+    retain:
+      days: {{ frigate_detections_retain_days }}

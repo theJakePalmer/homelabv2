@@ -1,10 +1,53 @@
 ---
-# Frigate NVR on nvr01. Docker is installed by the role dependency; Frigate
-# itself and hardware passthrough configuration are TODO.
+# Frigate NVR on nvr01. Docker is installed by the role dependency.
 frigate_stack_dir: /opt/frigate
 frigate_config_dir: /opt/frigate/config
 frigate_media_dir: /mnt/recordings
 frigate_web_port: 5000
-frigate_rtsp_port: 8971
-# TODO: define camera inputs, MQTT broker, detectors (CPU, OpenVINO/iGPU, Coral),
-# and restrict the UI/RTSP ports to trusted networks.
+frigate_rtsp_port: 8554
+frigate_auth_port: 8971
+
+# Pin the image for reproducible deployments.
+frigate_image: ghcr.io/blakeblackshear/frigate:0.15.0
+frigate_shm_size: 256mb
+frigate_timezone: UTC
+
+# Optional dedicated recordings disk (OpenTofu scsi1). Leave
+# frigate_manage_recordings_disk false to keep recordings on the OS disk
+# under frigate_media_dir; set true and provide the guest's by-id path to
+# format (if empty) and mount the recordings disk.
+frigate_manage_recordings_disk: false
+frigate_recordings_device: /dev/disk/by-id/CHANGE-ME
+frigate_recordings_filesystem: ext4
+frigate_recordings_mount_opts: defaults,noatime
+
+# Map /dev/dri into the container when an iGPU is passed through in Proxmox.
+frigate_enable_igpu: false
+
+# MQTT broker (optional; disable if not using Home Assistant/MQTT).
+frigate_mqtt_enabled: false
+frigate_mqtt_host: 127.0.0.1
+frigate_mqtt_port: 1883
+frigate_mqtt_user: ""
+frigate_mqtt_password: ""
+
+# Camera definitions follow Frigate's config schema. Example:
+# frigate_cameras:
+#   front_door:
+#     ffmpeg:
+#       inputs:
+#         - path: rtsp://user:pass@192.168.2.50:554/stream
+#           roles: [detect, record]
+#     detect:
+#       width: 1920
+#       height: 1080
+frigate_cameras: {}
+
+frigate_detectors:
+  cpu1:
+    type: cpu
+
+frigate_record_enabled: true
+frigate_retain_days: 7
+frigate_alerts_retain_days: 14
+frigate_detections_retain_days: 7

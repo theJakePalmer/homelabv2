@@ -54,7 +54,8 @@
 # Appliance VMs - enable after completing their manual ISO installs
 # -----------------------------------------------------------------------------
 # After installing OpenMediaVault on nas01, authorize your SSH key for the
-# account in inventory/hosts.yml, then uncomment this play:
+# account in inventory/hosts.yml, set the nas_data_disks/nas_shared_folders
+# variables as needed, then uncomment this play:
 #
 # - name: OpenMediaVault NAS (nas01)
 #   hosts: nas
@@ -63,7 +64,7 @@
 #     - nas
 
 # After installing Proxmox Backup Server on pbs01, authorize your SSH key for
-# root, then uncomment this play:
+# root, set pbs_datastore_disk to the scsi1 by-id path, then uncomment this play:
 #
 # - name: Proxmox Backup Server (pbs01)
 #   hosts: pbs

@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: hermes
   author: homelab
-  description: Hermes AI agent with read-only MCP infrastructure access for hermes01 (scaffold).
+  description: Hermes AI agent with read-only MCP infrastructure access for hermes01.
   license: MIT
   min_ansible_version: "2.15"
 dependencies: []

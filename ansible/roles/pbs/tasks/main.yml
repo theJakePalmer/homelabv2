@@ -1,20 +1,248 @@
 ---
-# TODO: Implement post-install Proxmox Backup Server configuration for pbs01.
-# Prerequisites before enabling this play in site.yml:
-#   - Complete the manual PBS ISO installation in the Proxmox console.
-#   - Attach/prepare the dedicated backup datastore disk (scsi1 placeholder in
-#     vms.tf) and authorize an SSH key for root.
-#
-# Planned scope:
-#   - Format/mount the backup disk at /mnt/datastore/{{ pbs_datastore_name }}
-#     (destructive; verify the by-id path before running).
-#   - Add the PBS datastore "{{ pbs_datastore_name }}" and configure retention,
-#     verify, prune, and garbage collection jobs.
-#   - Create an API token with least privilege for PVE storage integration.
-#   - Register pbs01 in PDM.
-- name: Report that the Proxmox Backup Server post-install role is not implemented yet
+# Post-install Proxmox Backup Server configuration for pbs01.
+- name: Check that the pbs role target is Debian/Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+    fail_msg: "The pbs role currently supports Debian/Ubuntu only."
+    quiet: true
+
+- name: Check that Proxmox Backup Server is installed
+  ansible.builtin.command:
+    cmd: proxmox-backup-manager --version
+  register: pbs_version
+  changed_when: false
+  failed_when: false
+
+- name: Fail when Proxmox Backup Server is missing
+  ansible.builtin.assert:
+    that:
+      - pbs_version.rc == 0
+    fail_msg: >-
+      Proxmox Backup Server is not installed. Complete the manual ISO install
+      in the Proxmox console first.
+    quiet: true
+
+- name: Ensure PBS services are enabled and running
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - proxmox-backup.service
+    - proxmox-backup-proxy.service
+
+- name: Wait for the PBS web/API port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ pbs_web_port }}"
+    timeout: 90
+
+# Prepare the dedicated backup datastore disk. This is intentionally gated and
+# validates the by-id path before formatting.
+- name: Manage the dedicated backup datastore disk
+  when: pbs_manage_datastore_disk | bool
+  block:
+    - name: Validate backup datastore disk path
+      ansible.builtin.assert:
+        that:
+          - pbs_datastore_disk | length > 0
+          - "'CHANGE-ME' not in pbs_datastore_disk"
+        fail_msg: >-
+          Set pbs_datastore_disk to the scsi1 disk by-id path before enabling
+          the pbs play.
+        quiet: true
+
+    - name: Check backup datastore disk exists
+      ansible.builtin.stat:
+        path: "{{ pbs_datastore_disk }}"
+        follow: true
+      register: pbs_datastore_disk_stat
+
+    - name: Fail when backup datastore disk is missing
+      ansible.builtin.assert:
+        that:
+          - pbs_datastore_disk_stat.stat.exists
+        fail_msg: "Backup datastore disk {{ pbs_datastore_disk }} was not found."
+        quiet: true
+
+    - name: Ensure backup datastore mountpoint directory exists
+      ansible.builtin.file:
+        path: "{{ pbs_datastore_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Ensure backup datastore filesystem exists
+      ansible.builtin.filesystem:
+        fstype: "{{ pbs_filesystem }}"
+        dev: "{{ pbs_datastore_disk }}"
+        force: false
+
+    - name: Mount backup datastore disk
+      ansible.builtin.mount:
+        path: "{{ pbs_datastore_path }}"
+        src: "{{ pbs_datastore_disk }}"
+        fstype: "{{ pbs_filesystem }}"
+        opts: "{{ pbs_datastore_mount_opts }}"
+        state: mounted
+
+- name: Ensure backup datastore mountpoint directory exists
+  ansible.builtin.file:
+    path: "{{ pbs_datastore_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  when: not (pbs_manage_datastore_disk | bool)
+
+- name: Check whether the PBS datastore exists
+  ansible.builtin.command:
+    cmd: proxmox-backup-manager datastore show {{ pbs_datastore_name }}
+  register: pbs_datastore_show
+  changed_when: false
+  failed_when: false
+
+- name: Create the PBS datastore
+  ansible.builtin.command:
+    argv:
+      - proxmox-backup-manager
+      - datastore
+      - create
+      - "{{ pbs_datastore_name }}"
+      - "{{ pbs_datastore_path }}"
+      - --comment
+      - "{{ pbs_datastore_comment }}"
+  when: pbs_datastore_show.rc != 0
+  changed_when: true
+
+- name: Set PBS datastore garbage-collection schedule
+  ansible.builtin.command:
+    argv:
+      - proxmox-backup-manager
+      - datastore
+      - update
+      - "{{ pbs_datastore_name }}"
+      - --gc-schedule
+      - "{{ pbs_gc_schedule }}"
+  changed_when: false
+
+- name: Check whether the PBS prune job exists
+  ansible.builtin.command:
+    cmd: proxmox-backup-manager prune-job show {{ pbs_prune_job_id }}
+  register: pbs_prune_show
+  changed_when: false
+  failed_when: false
+
+- name: Configure the PBS prune job
+  ansible.builtin.command:
+    argv:
+      - proxmox-backup-manager
+      - prune-job
+      - "{{ 'create' if pbs_prune_show.rc != 0 else 'update' }}"
+      - "{{ pbs_prune_job_id }}"
+      - --store
+      - "{{ pbs_datastore_name }}"
+      - --schedule
+      - "{{ pbs_prune_schedule }}"
+      - --keep-last
+      - "{{ pbs_keep_last | string }}"
+      - --keep-daily
+      - "{{ pbs_keep_daily | string }}"
+      - --keep-weekly
+      - "{{ pbs_keep_weekly | string }}"
+      - --keep-monthly
+      - "{{ pbs_keep_monthly | string }}"
+  changed_when: true
+
+- name: Check whether the PBS verify job exists
+  ansible.builtin.command:
+    cmd: proxmox-backup-manager verify-job show {{ pbs_verify_job_id }}
+  register: pbs_verify_show
+  changed_when: false
+  failed_when: false
+
+- name: Configure the PBS verify job
+  ansible.builtin.command:
+    argv:
+      - proxmox-backup-manager
+      - verify-job
+      - "{{ 'create' if pbs_verify_show.rc != 0 else 'update' }}"
+      - "{{ pbs_verify_job_id }}"
+      - --store
+      - "{{ pbs_datastore_name }}"
+      - --schedule
+      - "{{ pbs_verify_schedule }}"
+      - --ignore-verified
+      - "true"
+      - --outdated-after
+      - "{{ pbs_verify_outdated_after | string }}"
+  changed_when: true
+
+- name: Configure least-privilege PBS API user and token
+  when: pbs_configure_api_user | bool
+  block:
+    - name: List PBS users
+      ansible.builtin.command:
+        cmd: proxmox-backup-manager user list
+      register: pbs_user_list
+      changed_when: false
+
+    - name: Create PBS API user
+      ansible.builtin.command:
+        cmd: proxmox-backup-manager user create {{ pbs_api_user }} --comment "Proxmox VE backup integration"
+      when: pbs_api_user not in pbs_user_list.stdout
+      changed_when: true
+
+    - name: Check whether the PBS API token exists
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -q
+          - "{{ pbs_api_user }}!{{ pbs_api_token_name }}"
+          - /etc/proxmox-backup/token.shadow
+      register: pbs_token_exists
+      changed_when: false
+      failed_when: false
+
+    - name: Generate PBS API token
+      ansible.builtin.command:
+        cmd: proxmox-backup-manager user generate-token {{ pbs_api_user }} {{ pbs_api_token_name }}
+      register: pbs_token_generated
+      when: pbs_token_exists.rc != 0
+      changed_when: true
+      no_log: true
+
+    - name: Save PBS API token secret to a root-only file
+      ansible.builtin.copy:
+        dest: "{{ pbs_api_token_secret_file }}"
+        content: "{{ pbs_token_generated.stdout | default('') }}\n"
+        owner: root
+        group: root
+        mode: "0600"
+      when: pbs_token_generated is changed
+      no_log: true
+
+    - name: Grant DatastoreBackup ACLs to PBS API user and token
+      ansible.builtin.command:
+        argv:
+          - proxmox-backup-manager
+          - acl
+          - update
+          - "/datastore/{{ pbs_datastore_name }}"
+          - DatastoreBackup
+          - --auth-id
+          - "{{ item }}"
+      loop:
+        - "{{ pbs_api_user }}"
+        - "{{ pbs_api_user }}!{{ pbs_api_token_name }}"
+      changed_when: false
+
+- name: Show PBS API token secret location
   ansible.builtin.debug:
     msg: >-
-      pbs role is a scaffold. Install Proxmox Backup Server manually from the
-      ISO, prepare the backup disk, then implement datastore and job
-      configuration here.
+      PBS datastore '{{ pbs_datastore_name }}' configured. If a new token was
+      generated, its secret is in {{ pbs_api_token_secret_file }} (root-only).
+      Add pbs01 manually in PDM and PVE storage after copying that token.
+  when: pbs_configure_api_user | bool

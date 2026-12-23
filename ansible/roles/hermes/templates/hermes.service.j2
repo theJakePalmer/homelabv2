@@ -1,0 +1,30 @@
+[Unit]
+Description=Hermes AI agent (read-only MCP access)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ hermes_service_user }}
+Group={{ hermes_service_group }}
+WorkingDirectory={{ hermes_install_dir }}
+EnvironmentFile=-{{ hermes_config_dir }}/hermes.env
+ExecStart={{ hermes_exec_start }}
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ReadWritePaths={{ hermes_install_dir }} {{ hermes_log_dir }}
+
+[Install]
+WantedBy=multi-user.target

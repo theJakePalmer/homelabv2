@@ -63,7 +63,7 @@ resource "proxmox_virtual_environment_vm" "docker01" {
   }
 
   memory {
-    dedicated = 8192
+    dedicated = 12288
     floating  = 8192
   }
 
@@ -71,7 +71,7 @@ resource "proxmox_virtual_environment_vm" "docker01" {
     datastore_id = "local-zfs" # CHANGE ME if your storage ID differs
     import_from  = proxmox_download_file.debian_13_cloud_main.id
     interface    = "scsi0"
-    size         = 100 # GB; adjust for your containers/volumes
+    size         = 50 # GB; adjust for your containers/volumes
   }
 
   initialization {
@@ -89,7 +89,7 @@ resource "proxmox_virtual_environment_vm" "docker01" {
     }
 
     user_account {
-      username = "debian"
+      username = "ops"
       keys     = local.ssh_public_keys
     }
   }
@@ -162,7 +162,7 @@ resource "proxmox_virtual_environment_vm" "monitor01" {
     }
 
     user_account {
-      username = "debian"
+      username = "ops"
       keys     = local.ssh_public_keys
     }
   }
@@ -242,7 +242,7 @@ resource "proxmox_virtual_environment_vm" "nvr01" {
     }
 
     user_account {
-      username = "debian"
+      username = "ops"
       keys     = local.ssh_public_keys
     }
   }
@@ -291,8 +291,8 @@ resource "proxmox_virtual_environment_vm" "nas01" {
   }
 
   memory {
-    dedicated = 4096
-    floating  = 4096
+    dedicated = 12288
+    floating  = 6144
   }
 
   disk {
@@ -337,7 +337,7 @@ resource "proxmox_virtual_environment_vm" "nas01" {
 # -----------------------------------------------------------------------------
 # hermes01 - Hermes AI agent with read-only MCP access (main node, Fedora 44)
 # -----------------------------------------------------------------------------
-# Built from the Fedora Cloud Base image with cloud-init login user "fedora".
+# Built from the Fedora Cloud Base image with cloud-init login user "ops".
 # Keep MCP credentials read-only; connect it only to read-only infrastructure
 # endpoints/tokens.
 # -----------------------------------------------------------------------------
@@ -345,7 +345,7 @@ resource "proxmox_virtual_environment_vm" "hermes01" {
   name            = "hermes01" # also the cloud-init hostname
   node_name       = var.pve_main_node
   vm_id           = 205 # CHANGE ME if needed
-  description     = "hermes01 - Hermes AI agent (read-only MCP access)"
+  description     = "hermes01 - Hermes AI agent"
   tags            = ["hermes", "ai", "fedora"]
   started         = true
   on_boot         = true
@@ -388,7 +388,7 @@ resource "proxmox_virtual_environment_vm" "hermes01" {
     }
 
     user_account {
-      username = "fedora" # Fedora Cloud Base default user
+      username = "ops"
       keys     = local.ssh_public_keys
     }
   }
@@ -431,13 +431,13 @@ resource "proxmox_virtual_environment_vm" "pbs01" {
   }
 
   cpu {
-    cores = 2
+    cores = 4
     type  = "x86-64-v2-AES"
   }
 
   memory {
-    dedicated = 4096
-    floating  = 4096
+    dedicated = 6144
+    floating  = 6144
   }
 
   disk {
